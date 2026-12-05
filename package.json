@@ -6,9 +6,9 @@
   "scripts": {
     "build:css": "tailwindcss -i ./src/input.css -o ./public/styles.css --minify",
     "prestart": "npm run build:css",
-    "start": "node server.js --home=/Users/Likianta/Desktop",
+    "start": "node server.js",
     "predev": "npm run build:css",
-    "dev": "node --watch server.js --home=/Users/Likianta/Desktop"
+    "dev": "node --watch server.js"
   },
   "keywords": [],
   "author": "",

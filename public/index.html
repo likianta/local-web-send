@@ -303,6 +303,26 @@
           </div>
           <button
             type="button"
+            id="share-info-button"
+            aria-label="Shared folder details"
+            class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-black/[0.04] text-ink/50 transition hover:bg-black/[0.07] hover:text-ink/70 active:scale-95"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              class="h-4 w-4"
+            >
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 16v-4" />
+              <path d="M12 8h.01" />
+            </svg>
+          </button>
+          <button
+            type="button"
             id="share-upload-button"
             class="flex shrink-0 items-center gap-1.5 rounded-full bg-accent/10 px-3 py-2 text-[12px] font-semibold text-accent transition hover:bg-accent/15 active:scale-95 disabled:opacity-50"
           >
@@ -346,8 +366,56 @@
       <input id="share-file-input" type="file" multiple class="hidden" />
     </div>
 
+    <!-- Details -->
+    <div id="details" class="fixed inset-0 z-[60] hidden items-center justify-center bg-ink/30 p-5 backdrop-blur-sm">
+      <div class="w-full max-w-sm rounded-2xl border border-black/[0.06] bg-white p-5 shadow-2xl">
+        <div class="flex items-start gap-3">
+          <div class="min-w-0 flex-1">
+            <h3 id="details-title" class="truncate text-[15px] font-semibold tracking-tight text-ink"></h3>
+            <p id="details-subtitle" class="mt-0.5 text-[11px] text-ink/40"></p>
+          </div>
+          <button
+            type="button"
+            id="details-close"
+            aria-label="Close"
+            class="-mr-1 -mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-ink/40 transition hover:bg-black/[0.05] hover:text-ink/70 active:scale-95"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              class="h-4 w-4"
+            >
+              <path d="M18 6 6 18" />
+              <path d="m6 6 12 12" />
+            </svg>
+          </button>
+        </div>
+        <dl id="details-list" class="mt-4 space-y-3"></dl>
+        <div class="mt-5 flex gap-2">
+          <button
+            type="button"
+            id="details-primary"
+            class="flex-1 rounded-xl bg-accent py-2.5 text-sm font-semibold text-white shadow-[0_8px_18px_-10px_rgba(15,122,101,0.8)] transition hover:bg-teal-800 active:scale-[0.99]"
+          >
+            Open
+          </button>
+          <button
+            type="button"
+            id="details-remove"
+            class="flex-1 rounded-xl bg-red-500/10 py-2.5 text-sm font-semibold text-red-600 transition hover:bg-red-500/15 active:scale-[0.99]"
+          >
+            Remove
+          </button>
+        </div>
+      </div>
+    </div>
+
     <!-- Dialog -->
-    <div id="dialog" class="fixed inset-0 z-[60] hidden items-center justify-center bg-ink/30 p-6 backdrop-blur-sm">
+    <div id="dialog" class="fixed inset-0 z-[70] hidden items-center justify-center bg-ink/30 p-6 backdrop-blur-sm">
       <div class="w-full max-w-sm rounded-2xl border border-black/[0.06] bg-white p-5 shadow-2xl">
         <h3 id="dialog-title" class="text-[15px] font-semibold tracking-tight text-ink"></h3>
         <p id="dialog-message" class="mt-1.5 text-[12.5px] leading-relaxed text-ink/50"></p>

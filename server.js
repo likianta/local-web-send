@@ -7,6 +7,8 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import trash from 'trash'
 
+const fsp = fs.promises
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const PORT = Number(process.env.PORT || 2017)
 const HOST = process.env.HOST || '0.0.0.0'
@@ -16,12 +18,15 @@ const MAX_FILES = 10
 const PUBLIC_DIR = path.join(__dirname, 'public')
 const DATA_DIR = path.join(__dirname, 'data')
 const UPLOAD_DIR = path.join(DATA_DIR, 'uploads')
+const SHARED_DIR = path.join(DATA_DIR, 'shared')
+const FILE_PICKS_DIR = path.join(SHARED_DIR, 'file-picks')
 const STORE_FILE = path.join(DATA_DIR, 'messages.json')
 const SHARES_FILE = path.join(DATA_DIR, 'shares.json')
+const PICKS_FILE = path.join(DATA_DIR, 'file-picks.json')
 
-// ---------- PC root folder ----------
+// ---------- DATA_PICKER_HOME ----------
 
-function readHomeArg() {
+function readDataPickerHome() {
   const args = process.argv.slice(2)
   let value = null
 
@@ -35,11 +40,11 @@ function readHomeArg() {
     }
   }
 
-  return value ?? process.env.PC_HOME ?? os.homedir()
+  return value ?? os.homedir()
 }
 
-const PC_HOME = (() => {
-  const requested = path.resolve(readHomeArg())
+const DATA_PICKER_HOME = (() => {
+  const requested = path.resolve(readDataPickerHome())
   try {
     const real = fs.realpathSync(requested)
     if (!fs.statSync(real).isDirectory()) throw new Error('Not a directory')
@@ -50,9 +55,11 @@ const PC_HOME = (() => {
   }
 })()
 
-const HOME_NAME = path.basename(PC_HOME) || 'Home'
+const DATA_PICKER_HOME_NAME = path.basename(DATA_PICKER_HOME) || 'Home'
 
-fs.mkdirSync(UPLOAD_DIR, { recursive: true })
+for (const dir of [UPLOAD_DIR, SHARED_DIR, FILE_PICKS_DIR]) {
+  fs.mkdirSync(dir, { recursive: true })
+}
 
 // ---------- Helpers ----------
 
@@ -63,8 +70,14 @@ class HttpError extends Error {
   }
 }
 
+function normalizeForCompare(value) {
+  return process.platform === 'win32' ? value.toLowerCase() : value
+}
+
 function isInside(base, target) {
-  return target === base || target.startsWith(base + path.sep)
+  const safeBase = normalizeForCompare(base)
+  const safeTarget = normalizeForCompare(target)
+  return safeTarget === safeBase || safeTarget.startsWith(safeBase + path.sep)
 }
 
 function pathExists(target) {
@@ -74,6 +87,13 @@ function pathExists(target) {
   } catch {
     return false
   }
+}
+
+function relativeInside(base, target) {
+  const rel = path.relative(base, target)
+  if (rel === '') return ''
+  if (rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) return null
+  return rel.split(path.sep).join('/')
 }
 
 // Resolve a relative path without touching the disk, and keep it inside the base folder
@@ -91,29 +111,16 @@ async function resolveExisting(base, relPath = '', expectedType) {
   const target = resolveLexical(base, relPath)
   let real
   try {
-    real = await fs.promises.realpath(target)
+    real = await fsp.realpath(target)
   } catch {
     throw new HttpError(404, 'File not found')
   }
   if (!isInside(base, real)) throw new HttpError(403, 'Path is outside the allowed folder')
 
-  const stat = await fs.promises.stat(real)
+  const stat = await fsp.stat(real)
   if (expectedType === 'dir' && !stat.isDirectory()) throw new HttpError(400, 'Not a folder')
   if (expectedType === 'file' && !stat.isFile()) throw new HttpError(400, 'Not a file')
   return { path: real, stat }
-}
-
-async function resolveExternalFile(absPath) {
-  let real
-  try {
-    real = await fs.promises.realpath(absPath)
-  } catch {
-    throw new HttpError(404, 'File not found')
-  }
-  if (!isInside(PC_HOME, real) || !(await fs.promises.stat(real)).isFile()) {
-    throw new HttpError(404, 'File not found')
-  }
-  return real
 }
 
 // Resolve an existing entry without following the final symlink, so rename and
@@ -122,7 +129,7 @@ async function resolveEntry(base, relPath = '') {
   const target = resolveLexical(base, relPath)
   let real
   try {
-    real = await fs.promises.realpath(target)
+    real = await fsp.realpath(target)
   } catch {
     throw new HttpError(404, 'File not found')
   }
@@ -130,13 +137,41 @@ async function resolveEntry(base, relPath = '') {
   return target
 }
 
-function relativePath(base, target) {
-  return path.relative(base, target).split(path.sep).join('/')
+async function removeSymlink(linkPath) {
+  let stat
+  try {
+    stat = await fsp.lstat(linkPath)
+  } catch (err) {
+    if (err.code === 'ENOENT') return
+    throw err
+  }
+
+  if (!stat.isSymbolicLink()) throw new HttpError(409, 'Refusing to remove a non-symbolic link')
+
+  try {
+    await fsp.unlink(linkPath)
+  } catch (err) {
+    // Directory links on Windows may need rmdir instead of unlink
+    if (process.platform === 'win32' && (err.code === 'EPERM' || err.code === 'EISDIR')) {
+      await fsp.rmdir(linkPath)
+    } else {
+      throw err
+    }
+  }
 }
 
-function joinRel(relPath, name) {
-  const parent = String(relPath || '').replace(/^\/+|\/+$/g, '')
-  return parent ? `${parent}/${name}` : name
+async function createUniqueLink(dir, target, type) {
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const uid = crypto.randomUUID()
+    const linkPath = path.join(dir, uid)
+    try {
+      await fsp.symlink(target, linkPath, type)
+      return uid
+    } catch (err) {
+      if (err.code !== 'EEXIST') throw err
+    }
+  }
+  throw new HttpError(500, 'Could not create a unique link')
 }
 
 function mimeFromName(name) {
@@ -161,8 +196,8 @@ async function listDirectory(base, relPath = '') {
   const { path: dirPath, stat } = await resolveExisting(base, relPath)
   if (!stat.isDirectory()) throw new HttpError(400, 'Not a folder')
 
-  const dirents = await fs.promises.readdir(dirPath, { withFileTypes: true })
-  const parentRel = relativePath(base, dirPath)
+  const dirents = await fsp.readdir(dirPath, { withFileTypes: true })
+  const parentRel = relativeInside(base, dirPath) ?? ''
   const entries = []
 
   for (const dirent of dirents) {
@@ -171,10 +206,10 @@ async function listDirectory(base, relPath = '') {
     const abs = path.join(dirPath, dirent.name)
     try {
       // Follow symlinks but skip anything that leaves the allowed folder
-      const real = await fs.promises.realpath(abs)
+      const real = await fsp.realpath(abs)
       if (!isInside(base, real)) continue
 
-      const entryStat = await fs.promises.stat(real)
+      const entryStat = await fsp.stat(real)
       if (!entryStat.isFile() && !entryStat.isDirectory()) continue
 
       entries.push({
@@ -182,7 +217,7 @@ async function listDirectory(base, relPath = '') {
         type: entryStat.isDirectory() ? 'dir' : 'file',
         size: entryStat.size,
         mtime: entryStat.mtimeMs,
-        path: joinRel(parentRel, dirent.name),
+        path: parentRel ? `${parentRel}/${dirent.name}` : dirent.name,
       })
     } catch {
       // Skip unreadable or broken entries
@@ -197,123 +232,108 @@ async function listDirectory(base, relPath = '') {
   return { path: parentRel, entries }
 }
 
-// ---------- Message store ----------
+// ---------- JSON stores ----------
 
-let messages = []
-let seq = 0
-
-try {
-  if (fs.existsSync(STORE_FILE)) {
-    messages = JSON.parse(fs.readFileSync(STORE_FILE, 'utf8'))
-    seq = messages.reduce((max, m) => Math.max(max, m.seq || 0), 0)
+function loadArrayStore(file, label) {
+  try {
+    if (!fs.existsSync(file)) return []
+    const parsed = JSON.parse(fs.readFileSync(file, 'utf8'))
+    return Array.isArray(parsed) ? parsed : []
+  } catch (err) {
+    console.error(`Failed to read ${label}, starting with an empty list:`, err)
+    return []
   }
-} catch (err) {
-  console.error('Failed to read message history, starting with an empty store:', err)
 }
 
-let saveTimer = null
-function saveStore() {
-  // Coalesce multiple writes within a short window
-  if (saveTimer) return
-  saveTimer = setTimeout(() => {
-    saveTimer = null
-    try {
-      const tmp = `${STORE_FILE}.tmp`
-      fs.writeFileSync(tmp, JSON.stringify(messages))
-      fs.renameSync(tmp, STORE_FILE)
-    } catch (err) {
-      console.error('Failed to save message store:', err)
-    }
-  }, 120)
-}
-
-// Never expose absolute PC paths to clients
-function publicMessage(message) {
-  if (!message.file?.externalPath) return message
-  const { externalPath, ...file } = message.file
-  return { ...message, file }
-}
-
-async function messageFilePath(message) {
-  if (message.file.externalPath) return resolveExternalFile(message.file.externalPath)
-  return path.join(UPLOAD_DIR, message.file.stored)
-}
-
-function findMessage(id) {
-  return messages.find((m) => m.id === id && m.file)
-}
-
-// ---------- Shared folder store ----------
-
-let shares = []
-
-try {
-  if (fs.existsSync(SHARES_FILE)) {
-    const parsed = JSON.parse(fs.readFileSync(SHARES_FILE, 'utf8'))
-    if (Array.isArray(parsed)) {
-      shares = parsed
-        .filter((share) => share && typeof share.id === 'string' && typeof share.target === 'string')
-        .map((share) => {
-          try {
-            return { ...share, root: fs.realpathSync(share.target) }
-          } catch {
-            return share
-          }
-        })
-    }
+function createSaver(file, getData, label) {
+  let timer = null
+  return () => {
+    if (timer) return
+    timer = setTimeout(() => {
+      timer = null
+      try {
+        const tmp = `${file}.tmp`
+        fs.writeFileSync(tmp, JSON.stringify(getData()))
+        fs.renameSync(tmp, file)
+      } catch (err) {
+        console.error(`Failed to save ${label}:`, err)
+      }
+    }, 120)
   }
-} catch (err) {
-  console.error('Failed to read shared folders, starting with an empty list:', err)
 }
 
-let saveSharesTimer = null
-function saveShares() {
-  if (saveSharesTimer) return
-  saveSharesTimer = setTimeout(() => {
-    saveSharesTimer = null
-    try {
-      const tmp = `${SHARES_FILE}.tmp`
-      fs.writeFileSync(tmp, JSON.stringify(shares))
-      fs.renameSync(tmp, SHARES_FILE)
-    } catch (err) {
-      console.error('Failed to save shared folders:', err)
-    }
-  }, 120)
-}
+let messages = loadArrayStore(STORE_FILE, 'message history')
+let seq = messages.reduce((max, message) => Math.max(max, message.seq || 0), 0)
+const saveStore = createSaver(STORE_FILE, () => messages, 'message history')
 
-function uidForPath(absPath) {
-  // Matches hex()[::4] on an MD5 digest: an 8-character lowercase identifier
-  const hex = crypto.createHash('md5').update(absPath).digest('hex')
-  return hex
-    .split('')
-    .filter((_, index) => index % 4 === 0)
-    .join('')
-    .toLowerCase()
-}
+let shares = loadArrayStore(SHARES_FILE, 'shared folders').filter(
+  (share) => share && typeof share.uid === 'string' && typeof share.abspath === 'string',
+)
+const saveShares = createSaver(SHARES_FILE, () => shares, 'shared folders')
+
+let picks = loadArrayStore(PICKS_FILE, 'picked files').filter(
+  (pick) => pick && typeof pick.uid === 'string' && typeof pick.abspath === 'string',
+)
+const savePicks = createSaver(PICKS_FILE, () => picks, 'picked files')
 
 function publicShare(share) {
-  let relPath = share.relPath || ''
   let broken = false
   try {
-    const real = fs.realpathSync(share.target)
-    relPath = relativePath(PC_HOME, real)
-    broken = !fs.statSync(real).isDirectory()
+    broken = !fs.statSync(share.abspath).isDirectory()
   } catch {
     broken = true
   }
+
   return {
-    id: share.id,
+    uid: share.uid,
     name: share.name,
-    relPath,
+    relPath: relativeInside(DATA_PICKER_HOME, share.abspath) ?? '',
+    symlinkTime: share.symlinkTime,
     createdAt: share.createdAt,
     broken,
   }
 }
 
-function findShare(id) {
-  const share = shares.find((item) => item.id === id)
+function findMessage(id) {
+  return messages.find((message) => message.id === id && message.file)
+}
+
+function findShare(uid) {
+  const share = shares.find((item) => item.uid === uid)
   if (!share) throw new HttpError(404, 'Shared folder not found')
   return share
+}
+
+function findPick(uid) {
+  const pick = picks.find((item) => item.uid === uid)
+  if (!pick) throw new HttpError(404, 'Picked file not found')
+  return pick
+}
+
+async function resolvePickFilePath(pick) {
+  const linkPath = path.join(FILE_PICKS_DIR, pick.uid)
+  let real
+  try {
+    real = await fsp.realpath(linkPath)
+  } catch {
+    throw new HttpError(404, 'Picked file not found')
+  }
+
+  if (normalizeForCompare(real) !== normalizeForCompare(pick.abspath)) {
+    throw new HttpError(404, 'Picked file not found')
+  }
+
+  const stat = await fsp.stat(real)
+  if (!stat.isFile()) throw new HttpError(404, 'Picked file not found')
+  return real
+}
+
+async function messageFilePath(message) {
+  if (message.pickUid) {
+    return resolvePickFilePath(findPick(message.pickUid))
+  }
+  if (message.file?.stored) return path.join(UPLOAD_DIR, message.file.stored)
+  throw new HttpError(404, 'File not found')
 }
 
 // ---------- SSE realtime push ----------
@@ -377,12 +397,12 @@ const shareUpload = multer({
   storage: multer.diskStorage({
     destination: (req, _file, cb) => {
       try {
-        const share = shares.find((item) => item.id === req.params.id)
+        const share = shares.find((item) => item.uid === req.params.uid)
         if (!share) throw new HttpError(404, 'Shared folder not found')
 
-        const target = resolveLexical(share.root, typeof req.query.path === 'string' ? req.query.path : '')
+        const target = resolveLexical(share.abspath, typeof req.query.path === 'string' ? req.query.path : '')
         const real = fs.realpathSync(target)
-        if (!isInside(share.root, real) || !fs.statSync(real).isDirectory()) {
+        if (!isInside(share.abspath, real) || !fs.statSync(real).isDirectory()) {
           throw new HttpError(403, 'Invalid upload folder')
         }
 
@@ -408,7 +428,7 @@ app.use(express.json({ limit: '1mb' }))
 
 // App configuration for the client
 app.get('/api/config', (_req, res) => {
-  res.json({ homeName: HOME_NAME })
+  res.json({ pickerHomeName: DATA_PICKER_HOME_NAME })
 })
 
 // Realtime event stream
@@ -434,7 +454,7 @@ app.get('/api/events', (req, res) => {
 })
 
 app.get('/api/messages', (_req, res) => {
-  res.json({ messages: messages.map(publicMessage) })
+  res.json({ messages })
 })
 
 // Send a text message
@@ -452,8 +472,8 @@ app.post('/api/messages', (req, res) => {
   }
   messages.push(message)
   saveStore()
-  broadcast('message', publicMessage(message))
-  res.status(201).json(publicMessage(message))
+  broadcast('message', message)
+  res.status(201).json(message)
 })
 
 // Upload photos / files
@@ -476,46 +496,61 @@ app.post('/api/upload', upload.array('files', MAX_FILES), (req, res) => {
       createdAt: new Date().toISOString(),
     }
     messages.push(message)
-    broadcast('message', publicMessage(message))
+    broadcast('message', message)
     return message
   })
 
   saveStore()
-  res.status(201).json({ messages: created.map(publicMessage) })
+  res.status(201).json({ messages: created })
 })
 
-// Browse the PC root folder
+// Browse DATA_PICKER_HOME
 app.get('/api/browse', async (req, res) => {
   const relPath = typeof req.query.path === 'string' ? req.query.path : ''
-  const result = await listDirectory(PC_HOME, relPath)
+  const result = await listDirectory(DATA_PICKER_HOME, relPath)
   res.json(result)
 })
 
-// Share a single file from the PC as a message
+// Pick a file from the PC and link it into data/shared/file-picks/<uid>
 app.post('/api/pick', async (req, res) => {
   const relPath = typeof req.body?.path === 'string' ? req.body.path : ''
-  const { path: absPath, stat } = await resolveExisting(PC_HOME, relPath, 'file')
+  const { path: absPath, stat } = await resolveExisting(DATA_PICKER_HOME, relPath, 'file')
+
+  const uid = await createUniqueLink(FILE_PICKS_DIR, absPath, 'file')
   const name = path.basename(absPath)
   const mime = mimeFromName(name)
+  const symlinkTime = new Date().toISOString()
 
   const message = {
     id: crypto.randomUUID(),
     seq: ++seq,
     type: mime.startsWith('image/') ? 'image' : 'file',
     origin: 'pc',
+    pickUid: uid,
     file: {
       name,
       size: stat.size,
       mime,
-      externalPath: absPath,
     },
-    createdAt: new Date().toISOString(),
+    createdAt: symlinkTime,
   }
 
+  picks.push({
+    uid,
+    name,
+    abspath: absPath,
+    size: stat.size,
+    mime,
+    symlinkTime,
+    createdAt: symlinkTime,
+    messageId: message.id,
+  })
   messages.push(message)
+
+  savePicks()
   saveStore()
-  broadcast('message', publicMessage(message))
-  res.status(201).json(publicMessage(message))
+  broadcast('message', message)
+  res.status(201).json(message)
 })
 
 // Inline image preview
@@ -527,7 +562,7 @@ app.get('/api/file/:id', async (req, res) => {
   res.type(message.file.mime)
   res.set(
     'Cache-Control',
-    message.file.stored ? 'private, max-age=31536000, immutable' : 'private, max-age=0, must-revalidate',
+    message.pickUid ? 'private, max-age=0, must-revalidate' : 'private, max-age=31536000, immutable',
   )
   res.sendFile(filePath)
 })
@@ -541,48 +576,61 @@ app.get('/api/download/:id', async (req, res) => {
   res.download(filePath, message.file.name)
 })
 
+// ---------- Picked files ----------
+
+app.get('/api/picks/:uid', (req, res) => {
+  const pick = findPick(req.params.uid)
+  res.json({
+    uid: pick.uid,
+    name: pick.name,
+    abspath: pick.abspath,
+    size: pick.size,
+    mime: pick.mime,
+    symlinkTime: pick.symlinkTime,
+    createdAt: pick.createdAt,
+    messageId: pick.messageId,
+  })
+})
+
+app.delete('/api/picks/:uid', async (req, res) => {
+  const pick = findPick(req.params.uid)
+  await removeSymlink(path.join(FILE_PICKS_DIR, pick.uid))
+
+  picks = picks.filter((item) => item.uid !== pick.uid)
+  savePicks()
+
+  const removedMessages = messages.filter((message) => message.pickUid === pick.uid)
+  if (removedMessages.length) {
+    messages = messages.filter((message) => message.pickUid !== pick.uid)
+    saveStore()
+    for (const message of removedMessages) broadcast('message-removed', { id: message.id })
+  }
+
+  res.json({ ok: true, removedMessageIds: removedMessages.map((message) => message.id) })
+})
+
 // ---------- Shared folder API ----------
 
 app.get('/api/shares', (_req, res) => {
   res.json({ shares: shares.map(publicShare) })
 })
 
-// Link a PC folder into the data folder via symlink
+// Link a PC folder into data/shared/<uid>
 app.post('/api/shares', async (req, res) => {
   const relPath = typeof req.body?.path === 'string' ? req.body.path : ''
-  const { path: absPath } = await resolveExisting(PC_HOME, relPath, 'dir')
+  const { path: absPath } = await resolveExisting(DATA_PICKER_HOME, relPath, 'dir')
 
-  const id = uidForPath(absPath)
-  const existing = shares.find((share) => share.id === id)
+  const existing = shares.find((share) => normalizeForCompare(share.abspath) === normalizeForCompare(absPath))
   if (existing) return res.json(publicShare(existing))
 
-  const name = path.basename(absPath) || HOME_NAME
-  const linkName = `${name}-${id}`
-  const linkPath = path.join(DATA_DIR, linkName)
-  const existingLink = fs.lstatSync(linkPath, { throwIfNoEntry: false })
-
-  if (existingLink) {
-    let linkTarget = null
-    try {
-      linkTarget = fs.realpathSync(linkPath)
-    } catch {
-      /* broken link */
-    }
-    if (!existingLink.isSymbolicLink() || linkTarget !== absPath) {
-      throw new HttpError(409, 'Another shared folder already uses this name')
-    }
-  } else {
-    await fs.promises.symlink(absPath, linkPath, 'dir')
-  }
-
+  const uid = await createUniqueLink(SHARED_DIR, absPath, 'dir')
+  const symlinkTime = new Date().toISOString()
   const share = {
-    id,
-    name,
-    target: absPath,
-    root: absPath,
-    relPath: relativePath(PC_HOME, absPath),
-    linkName,
-    createdAt: new Date().toISOString(),
+    uid,
+    name: path.basename(absPath) || DATA_PICKER_HOME_NAME,
+    abspath: absPath,
+    symlinkTime,
+    createdAt: symlinkTime,
   }
 
   shares.push(share)
@@ -591,45 +639,62 @@ app.post('/api/shares', async (req, res) => {
   res.status(201).json(publicShare(share))
 })
 
+// Shared folder details
+app.get('/api/shares/:uid', (req, res) => {
+  const share = findShare(req.params.uid)
+  res.json({ ...publicShare(share), abspath: share.abspath })
+})
+
+// Remove a shared folder link without touching the original folder
+app.delete('/api/shares/:uid', async (req, res) => {
+  const share = findShare(req.params.uid)
+  await removeSymlink(path.join(SHARED_DIR, share.uid))
+
+  shares = shares.filter((item) => item.uid !== share.uid)
+  saveShares()
+  broadcastShares()
+  res.json({ ok: true })
+})
+
 // Browse a shared folder
-app.get('/api/shares/:id/browse', async (req, res) => {
-  const share = findShare(req.params.id)
+app.get('/api/shares/:uid/browse', async (req, res) => {
+  const share = findShare(req.params.uid)
   const relPath = typeof req.query.path === 'string' ? req.query.path : ''
-  const result = await listDirectory(share.root, relPath)
+  const result = await listDirectory(share.abspath, relPath)
   res.json({ share: publicShare(share), ...result })
 })
 
 // Download a file from a shared folder
-app.get('/api/shares/:id/download', async (req, res) => {
-  const share = findShare(req.params.id)
+app.get('/api/shares/:uid/download', async (req, res) => {
+  const share = findShare(req.params.uid)
   const relPath = typeof req.query.path === 'string' ? req.query.path : ''
-  const { path: absPath } = await resolveExisting(share.root, relPath, 'file')
+  const { path: absPath } = await resolveExisting(share.abspath, relPath, 'file')
   res.download(absPath, path.basename(absPath))
 })
 
 // Upload files into the current shared folder
-app.post('/api/shares/:id/upload', shareUpload.array('files', MAX_FILES), (req, res) => {
+app.post('/api/shares/:uid/upload', shareUpload.array('files', MAX_FILES), (req, res) => {
   const files = req.files || []
   if (!files.length) return res.status(400).json({ error: 'No files received' })
   res.status(201).json({ uploaded: files.map((file) => ({ name: file.filename, size: file.size })) })
 })
 
 // Move a shared folder entry to the system Trash
-app.delete('/api/shares/:id/entry', async (req, res) => {
-  const share = findShare(req.params.id)
+app.delete('/api/shares/:uid/entry', async (req, res) => {
+  const share = findShare(req.params.uid)
   const relPath = typeof req.query.path === 'string' ? req.query.path : ''
   if (!relPath) throw new HttpError(400, 'Cannot delete the shared folder itself')
 
-  const targetPath = await resolveEntry(share.root, relPath)
-  if (targetPath === share.root) throw new HttpError(400, 'Cannot delete the shared folder itself')
+  const targetPath = await resolveEntry(share.abspath, relPath)
+  if (targetPath === share.abspath) throw new HttpError(400, 'Cannot delete the shared folder itself')
 
   await trash(targetPath, { glob: false })
   res.json({ ok: true })
 })
 
 // Rename a shared folder entry
-app.patch('/api/shares/:id/entry', async (req, res) => {
-  const share = findShare(req.params.id)
+app.patch('/api/shares/:uid/entry', async (req, res) => {
+  const share = findShare(req.params.uid)
   const relPath = typeof req.body?.path === 'string' ? req.body.path : ''
   const nextName = typeof req.body?.name === 'string' ? req.body.name.trim() : ''
 
@@ -637,18 +702,18 @@ app.patch('/api/shares/:id/entry', async (req, res) => {
     throw new HttpError(400, 'Invalid name')
   }
 
-  const targetPath = await resolveEntry(share.root, relPath)
-  if (targetPath === share.root) throw new HttpError(400, 'Cannot rename the shared folder itself')
+  const targetPath = await resolveEntry(share.abspath, relPath)
+  if (targetPath === share.abspath) throw new HttpError(400, 'Cannot rename the shared folder itself')
 
   const destination = path.join(path.dirname(targetPath), nextName)
-  if (!isInside(share.root, destination)) throw new HttpError(403, 'Path is outside the allowed folder')
+  if (!isInside(share.abspath, destination)) throw new HttpError(403, 'Path is outside the allowed folder')
 
-  const sameFile = destination.toLowerCase() === targetPath.toLowerCase()
+  const sameFile = normalizeForCompare(destination) === normalizeForCompare(targetPath)
   if (!sameFile && pathExists(destination)) {
     throw new HttpError(409, 'An item with this name already exists')
   }
 
-  await fs.promises.rename(targetPath, destination)
+  await fsp.rename(targetPath, destination)
   res.json({ ok: true, name: nextName })
 })
 
@@ -684,6 +749,6 @@ app.listen(PORT, HOST, () => {
   console.log('\n  Local Send is running\n')
   console.log(`  Local:  http://localhost:${PORT}`)
   for (const url of urls) console.log(`  Phone:  ${url}`)
-  console.log(`\n  PC home:       ${PC_HOME}`)
-  console.log(`  Data directory: ${DATA_DIR}\n`)
+  console.log(`\n  DATA_PICKER_HOME: ${DATA_PICKER_HOME}`)
+  console.log(`  Data directory:   ${DATA_DIR}\n`)
 })
