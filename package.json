@@ -1,7 +1,7 @@
 {
   "name": "local-web-send",
   "version": "1.0.0",
-  "description": "局域网快传：在同一 WiFi 下互传文字、图片和文件",
+  "description": "Local Send: share text, photos and files with any device on the same Wi-Fi",
   "main": "server.js",
   "scripts": {
     "build:css": "tailwindcss -i ./src/input.css -o ./public/styles.css --minify",

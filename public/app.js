@@ -36,7 +36,7 @@ let deviceCount = 0
 let uploading = false
 let toastTimer = null
 
-// ---------- 工具 ----------
+// ---------- Utilities ----------
 
 function formatSize(bytes) {
   if (bytes < 1024) return `${bytes} B`
@@ -51,7 +51,7 @@ function formatSize(bytes) {
 }
 
 function formatTime(iso) {
-  return new Date(iso).toLocaleTimeString('zh-CN', {
+  return new Date(iso).toLocaleTimeString('en-US', {
     hour: '2-digit',
     minute: '2-digit',
     hour12: false,
@@ -82,7 +82,7 @@ async function copyText(text) {
       await navigator.clipboard.writeText(text)
       return true
     } catch {
-      /* 走降级方案 */
+      /* Fall back to execCommand */
     }
   }
   const ta = document.createElement('textarea')
@@ -102,7 +102,7 @@ async function copyText(text) {
   return ok
 }
 
-// ---------- 消息渲染 ----------
+// ---------- Message rendering ----------
 
 function makeTime(iso) {
   const time = document.createElement('span')
@@ -116,18 +116,18 @@ function makeCopyButton(text) {
   btn.type = 'button'
   btn.className =
     'inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[11px] font-medium text-ink/40 transition hover:text-accent active:scale-95'
-  btn.innerHTML = `${ICONS.copy}<span>复制</span>`
+  btn.innerHTML = `${ICONS.copy}<span>Copy</span>`
 
   btn.addEventListener('click', async () => {
     const ok = await copyText(text)
     if (!ok) {
-      showToast('复制失败，请长按文字手动复制')
+      showToast('Copy failed. Long-press the text to copy manually.')
       return
     }
-    btn.innerHTML = `${ICONS.check}<span>已复制</span>`
+    btn.innerHTML = `${ICONS.check}<span>Copied</span>`
     btn.classList.add('text-accent')
     setTimeout(() => {
-      btn.innerHTML = `${ICONS.copy}<span>复制</span>`
+      btn.innerHTML = `${ICONS.copy}<span>Copy</span>`
       btn.classList.remove('text-accent')
     }, 1500)
   })
@@ -182,7 +182,7 @@ function buildImageMessage(message) {
   img.alt = message.file.name
   img.src = `/api/file/${message.id}`
   img.addEventListener('error', () => {
-    img.replaceWith(document.createTextNode('图片加载失败'))
+    img.replaceWith(document.createTextNode('Image failed to load'))
   })
   openBtn.appendChild(img)
   openBtn.addEventListener('click', () => openLightbox(message))
@@ -195,7 +195,7 @@ function buildImageMessage(message) {
   download.setAttribute('download', message.file.name)
   download.className =
     'inline-flex items-center gap-1 rounded-full text-[11px] font-medium text-accent/80 transition hover:text-accent active:scale-95'
-  download.innerHTML = `${ICONS.download}<span>下载</span>`
+  download.innerHTML = `${ICONS.download}<span>Download</span>`
 
   footer.append(download, makeTime(message.createdAt))
   wrap.append(openBtn, footer)
@@ -238,7 +238,7 @@ function buildFileMessage(message) {
   const download = document.createElement('a')
   download.href = `/api/download/${message.id}`
   download.setAttribute('download', message.file.name)
-  download.setAttribute('aria-label', `下载 ${message.file.name}`)
+  download.setAttribute('aria-label', `Download ${message.file.name}`)
   download.className =
     'flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent/[0.08] text-accent transition hover:bg-accent/[0.15] active:scale-95'
   download.innerHTML = ICONS.download
@@ -275,7 +275,7 @@ function upsertMessage(message, animate) {
   emptyState.classList.add('hidden')
 }
 
-// ---------- 图片预览 ----------
+// ---------- Image preview ----------
 
 function openLightbox(message) {
   lightboxName.textContent = message.file.name
@@ -302,15 +302,15 @@ document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && !lightbox.classList.contains('hidden')) closeLightbox()
 })
 
-// ---------- 实时连接 ----------
+// ---------- Realtime connection ----------
 
 function setStatus(online, devices) {
   if (online) {
     statusDot.className = 'dot-pulse h-1.5 w-1.5 rounded-full bg-emerald-500'
-    statusText.textContent = devices > 1 ? `${devices} 台设备在线` : '已连接'
+    statusText.textContent = devices > 1 ? `${devices} online` : 'Connected'
   } else {
     statusDot.className = 'h-1.5 w-1.5 rounded-full bg-red-400'
-    statusText.textContent = '连接断开，重连中'
+    statusText.textContent = 'Reconnecting…'
   }
 }
 
@@ -346,16 +346,16 @@ function connectEvents() {
 async function loadMessages() {
   try {
     const res = await fetch('/api/messages')
-    if (!res.ok) throw new Error('加载失败')
+    if (!res.ok) throw new Error('Failed to load')
     const { messages } = await res.json()
     for (const message of messages) upsertMessage(message, false)
     if (messages.length) scrollToBottom(false)
   } catch {
-    showToast('加载历史消息失败')
+    showToast('Failed to load message history')
   }
 }
 
-// ---------- 发送 ----------
+// ---------- Sending ----------
 
 function autosize() {
   input.style.height = 'auto'
@@ -387,7 +387,7 @@ form.addEventListener('submit', async (event) => {
       body: JSON.stringify({ text }),
     })
     const data = await res.json().catch(() => ({}))
-    if (!res.ok) throw new Error(data.error || '发送失败')
+    if (!res.ok) throw new Error(data.error || 'Send failed')
 
     input.value = ''
     autosize()
@@ -395,11 +395,11 @@ form.addEventListener('submit', async (event) => {
     scrollToBottom(true)
   } catch (error) {
     sendBtn.disabled = false
-    showToast(error.message || '发送失败')
+    showToast(error.message || 'Send failed')
   }
 })
 
-// ---------- 上传 ----------
+// ---------- Upload ----------
 
 attachBtn.addEventListener('click', () => fileInput.click())
 
@@ -415,7 +415,7 @@ function setUploadState(files, percent) {
     attachBtn.disabled = true
     uploadChip.classList.remove('hidden')
     uploadChip.classList.add('flex')
-    uploadLabel.textContent = `正在上传 ${files.length} 个文件…`
+    uploadLabel.textContent = `Uploading ${files.length} ${files.length > 1 ? 'files' : 'file'}…`
     uploadBar.style.width = '0%'
   } else {
     uploading = false
@@ -426,13 +426,13 @@ function setUploadState(files, percent) {
   }
   if (typeof percent === 'number' && files) {
     uploadBar.style.width = `${percent}%`
-    uploadLabel.textContent = `正在上传 ${files.length} 个文件… ${percent}%`
+    uploadLabel.textContent = `Uploading ${files.length} ${files.length > 1 ? 'files' : 'file'}… ${percent}%`
   }
 }
 
 function uploadFiles(files) {
   if (uploading) {
-    showToast('正在上传中，请稍候')
+    showToast('Upload in progress, please wait')
     return
   }
 
@@ -462,13 +462,13 @@ function uploadFiles(files) {
       for (const message of data.messages || []) upsertMessage(message, true)
       scrollToBottom(true)
     } else {
-      showToast(data.error || '上传失败')
+      showToast(data.error || 'Upload failed')
     }
   })
 
   xhr.addEventListener('error', () => {
     setUploadState(null)
-    showToast('上传失败，请检查网络')
+    showToast('Upload failed. Check your connection.')
   })
 
   xhr.addEventListener('abort', () => setUploadState(null))
@@ -476,7 +476,7 @@ function uploadFiles(files) {
   xhr.send(body)
 }
 
-// ---------- 启动 ----------
+// ---------- Startup ----------
 
 connectEvents()
 loadMessages()

@@ -26,7 +26,7 @@ body {
   background: rgba(15, 122, 101, 0.18);
 }
 
-/* 新消息入场 */
+/* New message entrance */
 @keyframes msg-rise {
   from {
     opacity: 0;
@@ -42,7 +42,7 @@ body {
   animation: msg-rise 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-/* 在线状态呼吸点 */
+/* Online status breathing dot */
 @keyframes dot-breathe {
   0%,
   100% {
@@ -57,7 +57,7 @@ body {
   animation: dot-breathe 2.2s ease-in-out infinite;
 }
 
-/* 轻提示 */
+/* Lightweight toast */
 @keyframes toast-in {
   from {
     opacity: 0;
