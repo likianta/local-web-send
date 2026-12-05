@@ -1,0 +1,25 @@
+{
+  "name": "local-web-send",
+  "version": "1.0.0",
+  "description": "局域网快传：在同一 WiFi 下互传文字、图片和文件",
+  "main": "server.js",
+  "scripts": {
+    "build:css": "tailwindcss -i ./src/input.css -o ./public/styles.css --minify",
+    "prestart": "npm run build:css",
+    "start": "node server.js",
+    "predev": "npm run build:css",
+    "dev": "node --watch server.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "express": "^5.3.0",
+    "multer": "^2.5.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.3.5",
+    "tailwindcss": "^4.3.5"
+  }
+}

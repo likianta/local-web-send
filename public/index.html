@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#f2f0ea" />
+    <title>局域快传</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230f7a65'/%3E%3Cpath d='M22 44V20M22 20l-7 7M22 20l7 7M42 20v24M42 44l-7-7M42 44l7-7' stroke='white' stroke-width='5' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body class="font-sans text-ink antialiased">
+    <!-- 顶栏 -->
+    <header class="sticky top-0 z-30 border-b border-black/[0.05] bg-paper/80 backdrop-blur-xl">
+      <div class="mx-auto flex w-full max-w-2xl items-center justify-between px-4 py-3">
+        <div class="flex items-center gap-2.5">
+          <div
+            class="flex h-9 w-9 items-center justify-center rounded-[12px] bg-gradient-to-br from-emerald-500 to-teal-700 shadow-[0_6px_16px_-6px_rgba(15,122,101,0.55)]"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              class="h-[18px] w-[18px] text-white"
+            >
+              <path d="M8 19V5" />
+              <path d="m5 8 3-3 3 3" />
+              <path d="M16 5v14" />
+              <path d="m13 16 3 3 3-3" />
+            </svg>
+          </div>
+          <div class="leading-tight">
+            <h1 class="text-[15px] font-semibold tracking-tight">局域快传</h1>
+            <p class="mt-0.5 text-[11px] text-ink/45">同一 WiFi，即刻互传</p>
+          </div>
+        </div>
+
+        <div
+          class="flex items-center gap-1.5 rounded-full border border-black/[0.06] bg-white/70 px-2.5 py-1.5 shadow-[0_1px_2px_rgba(28,27,25,0.04)]"
+        >
+          <span id="status-dot" class="dot-pulse h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
+          <span id="status-text" class="text-[11px] font-medium text-ink/55">连接中</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- 消息列表 -->
+    <main class="mx-auto w-full max-w-2xl px-4 pb-[calc(env(safe-area-inset-bottom)+10rem)] pt-5">
+      <div id="empty" class="flex flex-col items-center justify-center pt-[20vh] text-center">
+        <div class="relative flex h-24 w-24 items-center justify-center">
+          <span class="absolute inset-0 rounded-full border border-teal-800/10"></span>
+          <span class="absolute inset-3.5 rounded-full border border-teal-800/10"></span>
+          <span
+            class="absolute inset-7 rounded-full bg-gradient-to-br from-emerald-500/20 to-teal-700/10"
+          ></span>
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            class="relative h-7 w-7 text-accent"
+          >
+            <path d="m22 2-7 20-4-9-9-4Z" />
+            <path d="M22 2 11 13" />
+          </svg>
+        </div>
+        <p class="mt-6 text-[17px] font-semibold tracking-tight">这里还空空的</p>
+        <p class="mt-2 text-sm leading-relaxed text-ink/45">
+          发送一段文字、一张照片或任意文件<br />局域网内的其他设备都能立刻收到
+        </p>
+      </div>
+
+      <div id="messages" class="flex flex-col gap-4"></div>
+    </main>
+
+    <!-- 底部输入区 -->
+    <div class="pointer-events-none fixed inset-x-0 bottom-0 z-40 bg-gradient-to-t from-paper via-paper/95 to-transparent pt-10">
+      <form
+        id="composer"
+        class="pointer-events-auto mx-auto w-full max-w-2xl px-4 pb-[calc(env(safe-area-inset-bottom)+1rem)]"
+      >
+        <!-- 上传进度 -->
+        <div
+          id="upload-chip"
+          class="mb-2 hidden items-center gap-3 rounded-2xl border border-black/[0.06] bg-white/90 px-3.5 py-2.5 shadow-[0_6px_20px_-10px_rgba(28,27,25,0.25)] backdrop-blur"
+        >
+          <span class="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-accent/25 border-t-accent"></span>
+          <div class="min-w-0 flex-1">
+            <p id="upload-label" class="text-xs font-medium text-ink/70">正在上传…</p>
+            <div class="mt-1.5 h-1 overflow-hidden rounded-full bg-black/[0.06]">
+              <div id="upload-bar" class="h-full w-0 rounded-full bg-gradient-to-r from-emerald-500 to-teal-700 transition-[width] duration-200"></div>
+            </div>
+          </div>
+        </div>
+
+        <div
+          class="flex items-end gap-1.5 rounded-[26px] border border-black/[0.07] bg-white/90 p-2 shadow-[0_16px_48px_-16px_rgba(28,27,25,0.3)] backdrop-blur-xl transition focus-within:border-accent/30 focus-within:ring-4 focus-within:ring-accent/[0.08]"
+        >
+          <button
+            type="button"
+            id="attach"
+            aria-label="选择图片或文件"
+            class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-ink/45 transition hover:bg-black/[0.04] hover:text-ink/70 active:scale-95 disabled:opacity-40"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.9"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              class="h-5 w-5"
+            >
+              <path
+                d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"
+              />
+            </svg>
+          </button>
+
+          <textarea
+            id="input"
+            rows="1"
+            placeholder="发送文字、图片或文件…"
+            class="max-h-[140px] min-h-10 flex-1 resize-none bg-transparent py-2 text-[16px] leading-6 text-ink outline-none placeholder:text-ink/30"
+          ></textarea>
+
+          <button
+            type="submit"
+            id="send"
+            aria-label="发送"
+            disabled
+            class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent text-white shadow-[0_8px_18px_-8px_rgba(15,122,101,0.8)] transition hover:bg-teal-800 active:scale-95 disabled:bg-ink/15 disabled:text-white/70 disabled:shadow-none disabled:active:scale-100"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              class="h-[18px] w-[18px]"
+            >
+              <path d="M12 19V5" />
+              <path d="m5 12 7-7 7 7" />
+            </svg>
+          </button>
+        </div>
+
+        <p class="mt-2 text-center text-[10px] text-ink/35">内容仅保存在本机 · 关闭页面不会丢失</p>
+      </form>
+      <input id="file-input" type="file" multiple class="hidden" />
+    </div>
+
+    <!-- 图片预览 -->
+    <div id="lightbox" class="fixed inset-0 z-50 hidden flex-col bg-black/90 backdrop-blur-sm">
+      <div class="flex items-center justify-between px-4 pb-2 pt-[calc(env(safe-area-inset-top)+1rem)]">
+        <span id="lightbox-name" class="max-w-[70%] truncate text-xs text-white/50"></span>
+        <button
+          type="button"
+          id="lightbox-close"
+          aria-label="关闭"
+          class="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-white transition hover:bg-white/20 active:scale-95"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            class="h-[18px] w-[18px]"
+          >
+            <path d="M18 6 6 18" />
+            <path d="m6 6 12 12" />
+          </svg>
+        </button>
+      </div>
+      <div id="lightbox-stage" class="flex min-h-0 flex-1 items-center justify-center px-2">
+        <img id="lightbox-img" alt="" class="max-h-full max-w-full rounded-xl object-contain" />
+      </div>
+      <div class="px-4 pb-[calc(env(safe-area-inset-bottom)+1.25rem)] pt-4 text-center">
+        <a
+          id="lightbox-download"
+          class="inline-flex items-center gap-2 rounded-full bg-white px-5 py-2.5 text-sm font-medium text-ink transition active:scale-95"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            class="h-4 w-4"
+          >
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <path d="m7 10 5 5 5-5" />
+            <path d="M12 15V3" />
+          </svg>
+          下载原图
+        </a>
+      </div>
+    </div>
+
+    <!-- 轻提示 -->
+    <div
+      id="toast"
+      class="pointer-events-none fixed bottom-[calc(env(safe-area-inset-bottom)+7rem)] left-1/2 z-50 hidden items-center gap-1.5 rounded-full bg-ink/90 px-4 py-2 text-xs font-medium text-white shadow-lg backdrop-blur"
+    >
+      <span id="toast-text"></span>
+    </div>
+
+    <script src="/app.js" defer></script>
+  </body>
+</html>
