@@ -50,8 +50,76 @@
     </header>
 
     <!-- Message list -->
-    <main class="mx-auto w-full max-w-2xl px-4 pb-[calc(env(safe-area-inset-bottom)+10rem)] pt-5">
-      <div id="empty" class="flex flex-col items-center justify-center pt-[20vh] text-center">
+    <main class="mx-auto w-full max-w-2xl px-4 pb-[calc(env(safe-area-inset-bottom)+10rem)] pt-0">
+      <!-- PC file tools -->
+      <section
+        aria-label="PC file tools"
+        class="sticky top-[60px] z-20 -mx-4 border-b border-black/[0.04] bg-paper/95 px-4 pb-2 pt-3 backdrop-blur-md"
+      >
+        <div class="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            id="pick-pc-button"
+          class="flex items-center gap-2 rounded-2xl border border-black/[0.06] bg-white/80 px-2.5 py-2.5 text-left shadow-[0_2px_10px_-6px_rgba(28,27,25,0.18)] backdrop-blur transition hover:bg-white active:scale-[0.985]"
+        >
+          <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-[9px] bg-emerald-600/10 text-accent">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.9"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              class="h-4 w-4"
+            >
+              <rect width="20" height="14" x="2" y="3" rx="2" />
+              <path d="M8 21h8" />
+              <path d="M12 17v4" />
+            </svg>
+          </span>
+          <span class="truncate text-[12px] font-semibold text-ink/75">
+            <span class="min-[360px]:hidden">Pick from PC</span>
+            <span class="hidden min-[360px]:inline">Pick file from PC</span>
+          </span>
+        </button>
+
+        <button
+          type="button"
+          id="link-folder-button"
+          class="flex items-center gap-2 rounded-2xl border border-black/[0.06] bg-white/80 px-2.5 py-2.5 text-left shadow-[0_2px_10px_-6px_rgba(28,27,25,0.18)] backdrop-blur transition hover:bg-white active:scale-[0.985]"
+        >
+          <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-[9px] bg-amber-500/10 text-amber-600">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.9"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              class="h-4 w-4"
+            >
+              <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+              <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+            </svg>
+          </span>
+          <span class="truncate text-[12px] font-semibold text-ink/75">
+            <span class="min-[360px]:hidden">Link folder</span>
+            <span class="hidden min-[360px]:inline">Link folder from PC</span>
+          </span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Shared folders -->
+      <section id="shares-section" class="mt-3 hidden">
+        <div class="mb-2 flex items-center gap-2 px-1">
+          <h2 class="text-[10px] font-semibold uppercase tracking-[0.14em] text-ink/35">Shared folders</h2>
+          <span id="shares-count" class="rounded-full bg-black/[0.05] px-1.5 text-[10px] font-medium leading-4 text-ink/40"></span>
+        </div>
+        <div id="shares-list" class="flex flex-col gap-2"></div>
+      </section>
+
+      <div id="empty" class="flex flex-col items-center justify-center pt-[12vh] text-center">
         <div class="relative flex h-24 w-24 items-center justify-center">
           <span class="absolute inset-0 rounded-full border border-teal-800/10"></span>
           <span class="absolute inset-3.5 rounded-full border border-teal-800/10"></span>
@@ -156,6 +224,155 @@
         <p class="mt-2 text-center text-[10px] text-ink/35">Stored on this device only · Safe to close the page</p>
       </form>
       <input id="file-input" type="file" multiple class="hidden" />
+    </div>
+
+    <!-- PC file browser -->
+    <div id="pc-browser" class="fixed inset-0 z-50 hidden flex-col bg-paper">
+      <div class="shrink-0 border-b border-black/[0.06] bg-paper/95 backdrop-blur">
+        <div class="mx-auto flex w-full max-w-2xl items-center gap-1 px-2 pb-1 pt-[calc(env(safe-area-inset-top)+0.5rem)]">
+          <button
+            type="button"
+            id="pc-browser-close"
+            aria-label="Close"
+            class="flex h-10 w-10 items-center justify-center rounded-full text-ink/50 transition hover:bg-black/[0.04] hover:text-ink/70 active:scale-95"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              class="h-[18px] w-[18px]"
+            >
+              <path d="M18 6 6 18" />
+              <path d="m6 6 12 12" />
+            </svg>
+          </button>
+          <div class="min-w-0 flex-1 text-center">
+            <p id="pc-browser-title" class="truncate text-[15px] font-semibold tracking-tight">Pick a file from PC</p>
+            <p id="pc-browser-subtitle" class="truncate text-[11px] text-ink/40">Root: Home</p>
+          </div>
+          <div class="h-10 w-10"></div>
+        </div>
+        <div class="mx-auto w-full max-w-2xl px-3 pb-2">
+          <div id="pc-breadcrumbs" class="flex items-center gap-0.5 overflow-x-auto whitespace-nowrap pb-1 text-[12px]"></div>
+        </div>
+      </div>
+      <div id="pc-list" class="mx-auto w-full max-w-2xl flex-1 overflow-y-auto overscroll-contain px-3 py-2"></div>
+      <div class="shrink-0 border-t border-black/[0.06] bg-paper/95 backdrop-blur">
+        <div class="mx-auto w-full max-w-2xl px-4 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] pt-3">
+          <button
+            type="button"
+            id="pc-link-current"
+            class="hidden w-full rounded-2xl bg-accent py-3 text-sm font-semibold text-white shadow-[0_10px_24px_-12px_rgba(15,122,101,0.9)] transition hover:bg-teal-800 active:scale-[0.99]"
+          >
+            Link this folder
+          </button>
+          <p id="pc-hint" class="text-center text-[11px] text-ink/40">Tap a file to send it to the space</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Shared folder browser -->
+    <div id="share-browser" class="fixed inset-0 z-50 hidden flex-col bg-paper">
+      <div class="shrink-0 border-b border-black/[0.06] bg-paper/95 backdrop-blur">
+        <div class="mx-auto flex w-full max-w-2xl items-center gap-2 px-3 pb-1 pt-[calc(env(safe-area-inset-top)+0.5rem)]">
+          <button
+            type="button"
+            id="share-browser-close"
+            aria-label="Close"
+            class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-ink/50 transition hover:bg-black/[0.04] hover:text-ink/70 active:scale-95"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              class="h-[18px] w-[18px]"
+            >
+              <path d="M18 6 6 18" />
+              <path d="m6 6 12 12" />
+            </svg>
+          </button>
+          <div class="min-w-0 flex-1">
+            <p id="share-browser-title" class="truncate text-[15px] font-semibold tracking-tight">Shared folder</p>
+            <p id="share-browser-subtitle" class="truncate text-[11px] text-ink/40">Shared from PC</p>
+          </div>
+          <button
+            type="button"
+            id="share-upload-button"
+            class="flex shrink-0 items-center gap-1.5 rounded-full bg-accent/10 px-3 py-2 text-[12px] font-semibold text-accent transition hover:bg-accent/15 active:scale-95 disabled:opacity-50"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              class="h-4 w-4"
+            >
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <path d="m17 8-5-5-5 5" />
+              <path d="M12 3v12" />
+            </svg>
+            <span>Upload</span>
+          </button>
+        </div>
+        <div class="mx-auto w-full max-w-2xl px-3 pb-2">
+          <div id="share-breadcrumbs" class="flex items-center gap-0.5 overflow-x-auto whitespace-nowrap pb-1 text-[12px]"></div>
+        </div>
+      </div>
+      <div id="share-list" class="mx-auto w-full max-w-2xl flex-1 overflow-y-auto overscroll-contain px-3 py-2"></div>
+      <div class="shrink-0 border-t border-black/[0.06] bg-paper/95 backdrop-blur">
+        <div class="mx-auto w-full max-w-2xl px-4 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] pt-3">
+          <div id="share-upload-status" class="hidden">
+            <div class="flex items-center justify-between text-[11px] font-medium text-ink/50">
+              <span id="share-upload-label">Uploading…</span>
+              <span id="share-upload-percent">0%</span>
+            </div>
+            <div class="mt-1.5 h-1 overflow-hidden rounded-full bg-black/[0.06]">
+              <div id="share-upload-bar" class="h-full w-0 rounded-full bg-gradient-to-r from-emerald-500 to-teal-700 transition-[width] duration-200"></div>
+            </div>
+          </div>
+          <p id="share-hint" class="text-center text-[11px] text-ink/40">
+            Tap a file to download · Use the icons to rename or delete
+          </p>
+        </div>
+      </div>
+      <input id="share-file-input" type="file" multiple class="hidden" />
+    </div>
+
+    <!-- Dialog -->
+    <div id="dialog" class="fixed inset-0 z-[60] hidden items-center justify-center bg-ink/30 p-6 backdrop-blur-sm">
+      <div class="w-full max-w-sm rounded-2xl border border-black/[0.06] bg-white p-5 shadow-2xl">
+        <h3 id="dialog-title" class="text-[15px] font-semibold tracking-tight text-ink"></h3>
+        <p id="dialog-message" class="mt-1.5 text-[12.5px] leading-relaxed text-ink/50"></p>
+        <input
+          id="dialog-input"
+          type="text"
+          class="mt-3 hidden w-full rounded-xl border border-black/[0.1] bg-paper/50 px-3 py-2.5 text-[16px] text-ink outline-none transition focus:border-accent/40 focus:ring-4 focus:ring-accent/[0.08]"
+        />
+        <div class="mt-4 flex gap-2">
+          <button
+            type="button"
+            id="dialog-cancel"
+            class="flex-1 rounded-xl bg-black/[0.05] py-2.5 text-sm font-medium text-ink/70 transition hover:bg-black/[0.08] active:scale-[0.99]"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            id="dialog-confirm"
+            class="flex-1 rounded-xl bg-accent py-2.5 text-sm font-semibold text-white shadow-[0_8px_18px_-10px_rgba(15,122,101,0.8)] transition hover:bg-teal-800 active:scale-[0.99]"
+          >
+            Confirm
+          </button>
+        </div>
+      </div>
     </div>
 
     <!-- Image preview -->

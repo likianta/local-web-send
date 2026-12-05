@@ -24,17 +24,68 @@ const lightboxDownload = $('lightbox-download')
 const toastEl = $('toast')
 const toastText = $('toast-text')
 
+const pickPcButton = $('pick-pc-button')
+const linkFolderButton = $('link-folder-button')
+const sharesSection = $('shares-section')
+const sharesList = $('shares-list')
+const sharesCount = $('shares-count')
+
+const pcBrowserEl = $('pc-browser')
+const pcBrowserTitle = $('pc-browser-title')
+const pcBrowserSubtitle = $('pc-browser-subtitle')
+const pcBreadcrumbs = $('pc-breadcrumbs')
+const pcList = $('pc-list')
+const pcLinkCurrent = $('pc-link-current')
+const pcHint = $('pc-hint')
+
+const shareBrowserEl = $('share-browser')
+const shareBrowserTitle = $('share-browser-title')
+const shareBrowserSubtitle = $('share-browser-subtitle')
+const shareBreadcrumbs = $('share-breadcrumbs')
+const shareListEl = $('share-list')
+const shareUploadButton = $('share-upload-button')
+const shareUploadStatus = $('share-upload-status')
+const shareUploadLabel = $('share-upload-label')
+const shareUploadPercent = $('share-upload-percent')
+const shareUploadBar = $('share-upload-bar')
+const shareHint = $('share-hint')
+const shareFileInput = $('share-file-input')
+
+const dialogEl = $('dialog')
+const dialogTitle = $('dialog-title')
+const dialogMessage = $('dialog-message')
+const dialogInput = $('dialog-input')
+const dialogCancel = $('dialog-cancel')
+const dialogConfirm = $('dialog-confirm')
+
 const ICONS = {
   copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-3.5 w-3.5"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>',
   check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" class="h-3.5 w-3.5"><path d="M20 6 9 17l-5-5"/></svg>',
   download: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg>',
   file: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="h-5 w-5"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><path d="M14 2v6h6"/></svg>',
+  folder: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="h-5 w-5"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/></svg>',
+  chevron: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4"><path d="m9 18 6-6-6-6"/></svg>',
+  plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4"><circle cx="12" cy="12" r="9"/><path d="M12 8v8"/><path d="M8 12h8"/></svg>',
+  pencil: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>',
+  trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>',
 }
 
 const seen = new Set()
 let deviceCount = 0
 let uploading = false
 let toastTimer = null
+let stickToBottom = true
+
+let config = { homeName: 'Home' }
+let shares = []
+let pcMode = 'file'
+let pcPath = ''
+let pcRequestId = 0
+let pickingFile = false
+let shareState = { share: null, path: '' }
+let shareRequestId = 0
+let shareUploading = false
+let dialogResolve = null
 
 // ---------- Utilities ----------
 
@@ -64,6 +115,14 @@ const nearBottom = () =>
 function scrollToBottom(smooth) {
   window.scrollTo({ top: document.documentElement.scrollHeight, behavior: smooth ? 'smooth' : 'auto' })
 }
+
+window.addEventListener(
+  'scroll',
+  () => {
+    stickToBottom = nearBottom()
+  },
+  { passive: true },
+)
 
 function showToast(message) {
   toastText.textContent = message
@@ -102,6 +161,33 @@ async function copyText(text) {
   return ok
 }
 
+async function api(url, options) {
+  const res = await fetch(url, options)
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`)
+  return data
+}
+
+function updateScrollLock() {
+  const anyOpen = [lightbox, pcBrowserEl, shareBrowserEl, dialogEl].some(
+    (element) => !element.classList.contains('hidden'),
+  )
+  document.body.style.overflow = anyOpen ? 'hidden' : ''
+}
+
+function showListLoading(container) {
+  container.innerHTML =
+    '<div class="flex items-center justify-center py-14"><span class="h-5 w-5 animate-spin rounded-full border-2 border-accent/25 border-t-accent"></span></div>'
+}
+
+function showListEmpty(container, text) {
+  container.innerHTML = ''
+  const message = document.createElement('p')
+  message.className = 'py-14 text-center text-[13px] text-ink/35'
+  message.textContent = text
+  container.appendChild(message)
+}
+
 // ---------- Message rendering ----------
 
 function makeTime(iso) {
@@ -109,6 +195,13 @@ function makeTime(iso) {
   time.className = 'text-[11px] text-ink/30'
   time.textContent = formatTime(iso)
   return time
+}
+
+function makeOriginTag() {
+  const tag = document.createElement('span')
+  tag.className = 'rounded-full bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-700'
+  tag.textContent = 'From PC'
+  return tag
 }
 
 function makeCopyButton(text) {
@@ -181,6 +274,10 @@ function buildImageMessage(message) {
   img.loading = 'lazy'
   img.alt = message.file.name
   img.src = `/api/file/${message.id}`
+  img.addEventListener('load', () => {
+    // Lazy-loaded images grow the feed; keep the newest message in view
+    if (stickToBottom) scrollToBottom(false)
+  })
   img.addEventListener('error', () => {
     img.replaceWith(document.createTextNode('Image failed to load'))
   })
@@ -197,7 +294,9 @@ function buildImageMessage(message) {
     'inline-flex items-center gap-1 rounded-full text-[11px] font-medium text-accent/80 transition hover:text-accent active:scale-95'
   download.innerHTML = `${ICONS.download}<span>Download</span>`
 
-  footer.append(download, makeTime(message.createdAt))
+  footer.append(download)
+  if (message.origin === 'pc') footer.appendChild(makeOriginTag())
+  footer.appendChild(makeTime(message.createdAt))
   wrap.append(openBtn, footer)
   article.appendChild(wrap)
   return article
@@ -231,7 +330,9 @@ function buildFileMessage(message) {
 
   const meta = document.createElement('p')
   meta.className = 'mt-0.5 text-[11px] text-ink/40'
-  meta.textContent = `${formatSize(message.file.size)} · ${formatTime(message.createdAt)}`
+  meta.textContent = `${message.origin === 'pc' ? 'From PC · ' : ''}${formatSize(message.file.size)} · ${formatTime(
+    message.createdAt,
+  )}`
 
   info.append(name, meta)
 
@@ -284,14 +385,14 @@ function openLightbox(message) {
   lightboxDownload.setAttribute('download', message.file.name)
   lightbox.classList.remove('hidden')
   lightbox.classList.add('flex')
-  document.body.style.overflow = 'hidden'
+  updateScrollLock()
 }
 
 function closeLightbox() {
   lightbox.classList.add('hidden')
   lightbox.classList.remove('flex')
   lightboxImg.src = ''
-  document.body.style.overflow = ''
+  updateScrollLock()
 }
 
 lightbox.addEventListener('click', (event) => {
@@ -299,7 +400,11 @@ lightbox.addEventListener('click', (event) => {
 })
 $('lightbox-close').addEventListener('click', closeLightbox)
 document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape' && !lightbox.classList.contains('hidden')) closeLightbox()
+  if (event.key !== 'Escape') return
+  if (!dialogEl.classList.contains('hidden')) closeDialog(null)
+  else if (!shareBrowserEl.classList.contains('hidden')) closeShareBrowser()
+  else if (!pcBrowserEl.classList.contains('hidden')) closePcBrowser()
+  else if (!lightbox.classList.contains('hidden')) closeLightbox()
 })
 
 // ---------- Realtime connection ----------
@@ -330,8 +435,7 @@ function connectEvents() {
     }
     const stick = nearBottom()
     upsertMessage(message, true)
-    if (stick) scrollToBottom(true)
-  })
+    if (stick) scrollToBottom(true)  })
 
   source.addEventListener('presence', (event) => {
     try {
@@ -340,6 +444,15 @@ function connectEvents() {
       return
     }
     setStatus(true, deviceCount)
+  })
+
+  source.addEventListener('shares', (event) => {
+    try {
+      shares = JSON.parse(event.data) || []
+      renderShares()
+    } catch {
+      /* ignore malformed share updates */
+    }
   })
 }
 
@@ -476,8 +589,558 @@ function uploadFiles(files) {
   xhr.send(body)
 }
 
+// ---------- Dialog ----------
+
+function openDialog({ title, message = '', defaultValue = null, confirmText = 'Confirm', danger = false }) {
+  dialogTitle.textContent = title
+  dialogMessage.textContent = message
+  dialogMessage.classList.toggle('hidden', !message)
+  dialogInput.classList.toggle('hidden', defaultValue === null)
+  dialogInput.value = defaultValue ?? ''
+  dialogConfirm.textContent = confirmText
+  dialogConfirm.className = danger
+    ? 'flex-1 rounded-xl bg-red-500 py-2.5 text-sm font-semibold text-white shadow-[0_8px_18px_-10px_rgba(239,68,68,0.8)] transition hover:bg-red-600 active:scale-[0.99]'
+    : 'flex-1 rounded-xl bg-accent py-2.5 text-sm font-semibold text-white shadow-[0_8px_18px_-10px_rgba(15,122,101,0.8)] transition hover:bg-teal-800 active:scale-[0.99]'
+
+  dialogEl.classList.remove('hidden')
+  dialogEl.classList.add('flex')
+  updateScrollLock()
+
+  if (defaultValue !== null) {
+    setTimeout(() => {
+      dialogInput.focus()
+      const dot = defaultValue.lastIndexOf('.')
+      dialogInput.setSelectionRange(0, dot > 0 ? dot : defaultValue.length)
+    }, 50)
+  }
+
+  return new Promise((resolve) => {
+    dialogResolve = resolve
+  })
+}
+
+function closeDialog(result) {
+  if (!dialogResolve) return
+  const resolve = dialogResolve
+  dialogResolve = null
+  dialogEl.classList.add('hidden')
+  dialogEl.classList.remove('flex')
+  updateScrollLock()
+  resolve(result)
+}
+
+dialogCancel.addEventListener('click', () => closeDialog(null))
+dialogConfirm.addEventListener('click', () => {
+  if (dialogInput.classList.contains('hidden')) {
+    closeDialog(true)
+    return
+  }
+  const value = dialogInput.value.trim()
+  if (!value) {
+    dialogInput.focus()
+    return
+  }
+  closeDialog(value)
+})
+dialogInput.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') {
+    event.preventDefault()
+    dialogConfirm.click()
+  }
+})
+dialogEl.addEventListener('click', (event) => {
+  if (event.target === dialogEl) closeDialog(null)
+})
+
+// ---------- Breadcrumbs ----------
+
+function renderBreadcrumbs(container, rootLabel, relPath, onNavigate) {
+  container.innerHTML = ''
+
+  const appendCrumb = (label, target, isCurrent) => {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.textContent = label
+    button.className = isCurrent
+      ? 'max-w-[160px] shrink-0 truncate rounded-lg px-1.5 py-1 font-medium text-ink/70'
+      : 'max-w-[140px] shrink-0 truncate rounded-lg px-1.5 py-1 text-ink/40 transition hover:bg-black/[0.04] hover:text-ink/60'
+    if (!isCurrent) button.addEventListener('click', () => onNavigate(target))
+    container.appendChild(button)
+  }
+
+  const segments = String(relPath || '')
+    .split('/')
+    .filter(Boolean)
+
+  appendCrumb(rootLabel, '', segments.length === 0)
+
+  let accumulated = ''
+  segments.forEach((segment, index) => {
+    accumulated = accumulated ? `${accumulated}/${segment}` : segment
+    const separator = document.createElement('span')
+    separator.className = 'shrink-0 text-ink/20'
+    separator.textContent = '/'
+    container.appendChild(separator)
+    appendCrumb(segment, accumulated, index === segments.length - 1)
+  })
+
+  container.scrollLeft = container.scrollWidth
+}
+
+// ---------- Shared folders ----------
+
+async function loadConfig() {
+  try {
+    const data = await api('/api/config')
+    config = { homeName: data.homeName || 'Home' }
+    pcBrowserSubtitle.textContent = `Root: ${config.homeName}`
+  } catch {
+    /* keep the default label */
+  }
+}
+
+async function loadShares() {
+  try {
+    const data = await api('/api/shares')
+    shares = data.shares || []
+    renderShares()
+  } catch (error) {
+    showToast(error.message || 'Failed to load shared folders')
+  }
+}
+
+function renderShares() {
+  sharesList.innerHTML = ''
+  sharesSection.classList.toggle('hidden', shares.length === 0)
+  sharesCount.textContent = String(shares.length)
+
+  for (const share of shares) {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.className = `flex w-full items-center gap-3 rounded-2xl border border-black/[0.06] bg-white/80 px-3 py-2.5 text-left shadow-[0_2px_10px_-6px_rgba(28,27,25,0.18)] backdrop-blur transition hover:bg-white active:scale-[0.995] ${
+      share.broken ? 'opacity-60' : ''
+    }`
+
+    const iconBox = document.createElement('span')
+    iconBox.className = 'flex h-9 w-9 shrink-0 items-center justify-center rounded-[12px] bg-amber-500/10 text-amber-600'
+    iconBox.innerHTML = ICONS.folder
+
+    const info = document.createElement('span')
+    info.className = 'min-w-0 flex-1'
+
+    const name = document.createElement('span')
+    name.className = 'block truncate text-[13px] font-semibold text-ink/80'
+    name.textContent = share.name
+
+    const pathLabel = document.createElement('span')
+    pathLabel.className = 'mt-0.5 block truncate text-[11px] text-ink/40'
+    const relPath = share.relPath || ''
+    const parentPath = relPath.includes('/') ? relPath.slice(0, relPath.lastIndexOf('/')) : ''
+    pathLabel.textContent = share.broken
+      ? 'Folder unavailable'
+      : `From ${config.homeName}${parentPath ? `/${parentPath}` : ''}`
+
+    info.append(name, pathLabel)
+
+    const chevron = document.createElement('span')
+    chevron.className = 'shrink-0 text-ink/25'
+    chevron.innerHTML = ICONS.chevron
+
+    button.append(iconBox, info, chevron)
+    button.addEventListener('click', () => openShare(share))
+    sharesList.appendChild(button)
+  }
+}
+
+function openShare(share) {
+  if (share.broken) {
+    showToast('This folder is no longer available')
+    return
+  }
+
+  shareState = { share, path: '' }
+  shareBrowserTitle.textContent = share.name
+  shareBrowserSubtitle.textContent = 'Shared from PC'
+  shareBrowserEl.classList.remove('hidden')
+  shareBrowserEl.classList.add('flex')
+  updateScrollLock()
+  loadShareDirectory('')
+}
+
+function closeShareBrowser() {
+  shareRequestId += 1
+  shareBrowserEl.classList.add('hidden')
+  shareBrowserEl.classList.remove('flex')
+  shareListEl.innerHTML = ''
+  shareState = { share: null, path: '' }
+  hideShareUploadUi()
+  updateScrollLock()
+}
+
+async function loadShareDirectory(relPath) {
+  const share = shareState.share
+  if (!share) return
+
+  shareState.path = relPath
+  renderBreadcrumbs(shareBreadcrumbs, share.name, relPath, loadShareDirectory)
+  showListLoading(shareListEl)
+
+  const request = ++shareRequestId
+  try {
+    const data = await api(`/api/shares/${share.id}/browse?path=${encodeURIComponent(relPath)}`)
+    if (request !== shareRequestId) return
+
+    shareState.path = data.path
+    renderBreadcrumbs(shareBreadcrumbs, share.name, data.path, loadShareDirectory)
+    renderShareEntries(data.entries)
+  } catch (error) {
+    if (request !== shareRequestId) return
+    showToast(error.message)
+    showListEmpty(shareListEl, 'Could not open this folder')
+  }
+}
+
+function renderShareEntries(entries) {
+  shareListEl.innerHTML = ''
+  if (!entries.length) {
+    showListEmpty(shareListEl, 'This folder is empty')
+    return
+  }
+  for (const entry of entries) shareListEl.appendChild(buildShareRow(entry))
+}
+
+function buildShareRow(entry) {
+  const isDir = entry.type === 'dir'
+
+  const row = document.createElement('div')
+  row.className = 'flex items-center gap-0.5 rounded-xl pr-1 transition hover:bg-black/[0.035]'
+
+  const main = document.createElement(isDir ? 'button' : 'a')
+  main.className = 'flex min-w-0 flex-1 items-center gap-3 rounded-xl px-2.5 py-2.5 text-left'
+
+  if (isDir) {
+    main.type = 'button'
+    main.addEventListener('click', () => loadShareDirectory(entry.path))
+  } else {
+    main.href = `/api/shares/${shareState.share.id}/download?path=${encodeURIComponent(entry.path)}`
+    main.setAttribute('download', entry.name)
+  }
+
+  const iconBox = document.createElement('span')
+  iconBox.className = isDir
+    ? 'flex h-9 w-9 shrink-0 items-center justify-center rounded-[12px] bg-amber-500/10 text-amber-600'
+    : 'flex h-9 w-9 shrink-0 items-center justify-center rounded-[12px] bg-black/[0.04] text-ink/45'
+  iconBox.innerHTML = isDir ? ICONS.folder : ICONS.file
+
+  const info = document.createElement('span')
+  info.className = 'min-w-0 flex-1'
+
+  const name = document.createElement('span')
+  name.className = 'block truncate text-[13.5px] font-medium text-ink/80'
+  name.textContent = entry.name
+  name.title = entry.name
+
+  const meta = document.createElement('span')
+  meta.className = 'mt-0.5 block text-[11px] text-ink/40'
+  meta.textContent = isDir ? 'Folder' : formatSize(entry.size)
+
+  info.append(name, meta)
+
+  const trailing = document.createElement('span')
+  trailing.className = isDir ? 'shrink-0 text-ink/25' : 'shrink-0 text-accent/60'
+  trailing.innerHTML = isDir ? ICONS.chevron : ICONS.download
+
+  main.append(iconBox, info, trailing)
+
+  const renameButton = makeRowAction(ICONS.pencil, `Rename ${entry.name}`, () => renameShareEntry(entry))
+  const deleteButton = makeRowAction(ICONS.trash, `Delete ${entry.name}`, () => deleteShareEntry(entry), true)
+
+  row.append(main, renameButton, deleteButton)
+  return row
+}
+
+function makeRowAction(icon, label, handler, danger = false) {
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.setAttribute('aria-label', label)
+  button.className = danger
+    ? 'flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-ink/30 transition hover:bg-red-500/10 hover:text-red-500 active:scale-90'
+    : 'flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-ink/30 transition hover:bg-black/[0.05] hover:text-ink/60 active:scale-90'
+  button.innerHTML = icon
+  button.addEventListener('click', handler)
+  return button
+}
+
+async function renameShareEntry(entry) {
+  const result = await openDialog({
+    title: 'Rename',
+    message: `Rename “${entry.name}”`,
+    defaultValue: entry.name,
+    confirmText: 'Rename',
+  })
+  if (!result) return
+
+  const name = result.trim()
+  if (!name || name === entry.name) return
+
+  try {
+    await api(`/api/shares/${shareState.share.id}/entry`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path: entry.path, name }),
+    })
+    await loadShareDirectory(shareState.path)
+    showToast('Renamed')
+  } catch (error) {
+    showToast(error.message)
+  }
+}
+
+async function deleteShareEntry(entry) {
+  const confirmed = await openDialog({
+    title: 'Move to Trash?',
+    message: `“${entry.name}” will be moved to the system Trash.`,
+    confirmText: 'Move to Trash',
+    danger: true,
+  })
+  if (!confirmed) return
+
+  try {
+    await api(`/api/shares/${shareState.share.id}/entry?path=${encodeURIComponent(entry.path)}`, {
+      method: 'DELETE',
+    })
+    await loadShareDirectory(shareState.path)
+    showToast('Moved to Trash')
+  } catch (error) {
+    showToast(error.message)
+  }
+}
+
+function showShareUploadUi(files, percent) {
+  shareUploadStatus.classList.remove('hidden')
+  shareHint.classList.add('hidden')
+  shareUploadLabel.textContent = `Uploading ${files.length} ${files.length > 1 ? 'files' : 'file'}…`
+  shareUploadPercent.textContent = `${percent}%`
+  shareUploadBar.style.width = `${percent}%`
+}
+
+function hideShareUploadUi() {
+  shareUploadStatus.classList.add('hidden')
+  shareHint.classList.remove('hidden')
+  shareUploadBar.style.width = '0%'
+}
+
+shareUploadButton.addEventListener('click', () => {
+  if (shareUploading) return
+  shareFileInput.click()
+})
+
+$('share-browser-close').addEventListener('click', closeShareBrowser)
+
+shareFileInput.addEventListener('change', () => {
+  const files = Array.from(shareFileInput.files || [])
+  shareFileInput.value = ''
+  if (files.length) uploadToShare(files)
+})
+
+function uploadToShare(files) {
+  const share = shareState.share
+  if (!share || shareUploading) return
+
+  shareUploading = true
+  shareUploadButton.disabled = true
+  showShareUploadUi(files, 0)
+
+  const targetShareId = share.id
+  const targetPath = shareState.path
+  const body = new FormData()
+  for (const file of files) body.append('files', file)
+
+  const xhr = new XMLHttpRequest()
+  xhr.open('POST', `/api/shares/${targetShareId}/upload?path=${encodeURIComponent(targetPath)}`)
+
+  xhr.upload.addEventListener('progress', (event) => {
+    if (event.lengthComputable) {
+      showShareUploadUi(files, Math.round((event.loaded / event.total) * 100))
+    }
+  })
+
+  const finish = () => {
+    shareUploading = false
+    shareUploadButton.disabled = false
+    hideShareUploadUi()
+  }
+
+  xhr.addEventListener('load', () => {
+    finish()
+    let data = {}
+    try {
+      data = JSON.parse(xhr.responseText)
+    } catch {
+      data = {}
+    }
+    if (xhr.status >= 200 && xhr.status < 300) {
+      if (shareState.share?.id === targetShareId && shareState.path === targetPath) {
+        loadShareDirectory(targetPath)
+      }
+      showToast('Uploaded to shared folder')
+    } else {
+      showToast(data.error || 'Upload failed')
+    }
+  })
+
+  xhr.addEventListener('error', () => {
+    finish()
+    showToast('Upload failed. Check your connection.')
+  })
+
+  xhr.addEventListener('abort', finish)
+
+  xhr.send(body)
+}
+
+// ---------- PC file browser ----------
+
+pickPcButton.addEventListener('click', () => openPcBrowser('file'))
+linkFolderButton.addEventListener('click', () => openPcBrowser('folder'))
+$('pc-browser-close').addEventListener('click', closePcBrowser)
+pcLinkCurrent.addEventListener('click', linkCurrentPcFolder)
+
+function openPcBrowser(mode) {
+  pcMode = mode
+  pcPath = ''
+  pcBrowserTitle.textContent = mode === 'file' ? 'Pick a file from PC' : 'Link a folder from PC'
+  pcBrowserSubtitle.textContent = `Root: ${config.homeName}`
+  pcLinkCurrent.classList.toggle('hidden', mode !== 'folder')
+  pcHint.classList.toggle('hidden', mode === 'folder')
+  pcBrowserEl.classList.remove('hidden')
+  pcBrowserEl.classList.add('flex')
+  updateScrollLock()
+  loadPcDirectory('')
+}
+
+function closePcBrowser() {
+  pcRequestId += 1
+  pcBrowserEl.classList.add('hidden')
+  pcBrowserEl.classList.remove('flex')
+  pcList.innerHTML = ''
+  updateScrollLock()
+}
+
+async function loadPcDirectory(relPath) {
+  pcPath = relPath
+  renderBreadcrumbs(pcBreadcrumbs, config.homeName, relPath, loadPcDirectory)
+  showListLoading(pcList)
+
+  const request = ++pcRequestId
+  try {
+    const data = await api(`/api/browse?path=${encodeURIComponent(relPath)}`)
+    if (request !== pcRequestId) return
+
+    pcPath = data.path
+    renderBreadcrumbs(pcBreadcrumbs, config.homeName, data.path, loadPcDirectory)
+    renderPcEntries(data.entries)
+  } catch (error) {
+    if (request !== pcRequestId) return
+    showToast(error.message)
+    showListEmpty(pcList, 'Could not open this folder')
+  }
+}
+
+function renderPcEntries(entries) {
+  pcList.innerHTML = ''
+  const visible = pcMode === 'folder' ? entries.filter((entry) => entry.type === 'dir') : entries
+
+  if (!visible.length) {
+    showListEmpty(pcList, pcMode === 'folder' ? 'No subfolders here' : 'This folder is empty')
+    return
+  }
+
+  for (const entry of visible) pcList.appendChild(buildPcRow(entry))
+}
+
+function buildPcRow(entry) {
+  const isDir = entry.type === 'dir'
+
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.className =
+    'flex w-full items-center gap-3 rounded-xl px-2.5 py-2.5 text-left transition hover:bg-black/[0.035] active:bg-black/[0.05]'
+
+  const iconBox = document.createElement('span')
+  iconBox.className = isDir
+    ? 'flex h-9 w-9 shrink-0 items-center justify-center rounded-[12px] bg-amber-500/10 text-amber-600'
+    : 'flex h-9 w-9 shrink-0 items-center justify-center rounded-[12px] bg-black/[0.04] text-ink/45'
+  iconBox.innerHTML = isDir ? ICONS.folder : ICONS.file
+
+  const info = document.createElement('span')
+  info.className = 'min-w-0 flex-1'
+
+  const name = document.createElement('span')
+  name.className = 'block truncate text-[13.5px] font-medium text-ink/80'
+  name.textContent = entry.name
+  name.title = entry.name
+
+  const meta = document.createElement('span')
+  meta.className = 'mt-0.5 block text-[11px] text-ink/40'
+  meta.textContent = isDir ? 'Folder' : formatSize(entry.size)
+
+  info.append(name, meta)
+
+  const trailing = document.createElement('span')
+  trailing.className = isDir ? 'shrink-0 text-ink/25' : 'shrink-0 text-accent/70'
+  trailing.innerHTML = isDir ? ICONS.chevron : ICONS.plus
+
+  button.append(iconBox, info, trailing)
+  button.addEventListener('click', () => {
+    if (isDir) loadPcDirectory(entry.path)
+    else pickPcFile(entry)
+  })
+
+  return button
+}
+
+async function pickPcFile(entry) {
+  if (pickingFile) return
+  pickingFile = true
+
+  try {
+    const message = await api('/api/pick', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path: entry.path }),
+    })
+    upsertMessage(message, true)
+    closePcBrowser()
+    scrollToBottom(true)
+    showToast('Sent from PC')
+  } catch (error) {
+    showToast(error.message)
+  } finally {
+    pickingFile = false
+  }
+}
+
+async function linkCurrentPcFolder() {
+  try {
+    await api('/api/shares', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path: pcPath }),
+    })
+    await loadShares()
+    closePcBrowser()
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+    showToast('Folder linked')
+  } catch (error) {
+    showToast(error.message)
+  }
+}
+
 // ---------- Startup ----------
 
 connectEvents()
+loadConfig()
+loadShares()
 loadMessages()
 autosize()

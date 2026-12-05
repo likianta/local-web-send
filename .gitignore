@@ -1,5 +1,10 @@
 /.*/
-/data/
+/data/**
 /node_modules/
 /public/styles.css
+
 .DS_Store
+
+!**/.gitkeep
+!/data/shared/
+!/data/uploads/

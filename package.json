@@ -6,9 +6,9 @@
   "scripts": {
     "build:css": "tailwindcss -i ./src/input.css -o ./public/styles.css --minify",
     "prestart": "npm run build:css",
-    "start": "node server.js",
+    "start": "node server.js --home=/Users/Likianta/Desktop",
     "predev": "npm run build:css",
-    "dev": "node --watch server.js"
+    "dev": "node --watch server.js --home=/Users/Likianta/Desktop"
   },
   "keywords": [],
   "author": "",
@@ -16,7 +16,8 @@
   "type": "module",
   "dependencies": {
     "express": "^5.3.0",
-    "multer": "^2.5.0"
+    "multer": "^2.5.0",
+    "trash": "^10.1.1"
   },
   "devDependencies": {
     "@tailwindcss/cli": "^4.3.5",
